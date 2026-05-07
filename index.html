@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hero Banner with Color Picker</title>
+  <script src="https://cdn.jsdelivr.net/npm/@jaames/iro@5"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      background-color: #f5f5f5;
+      padding: 20px;
+    }
+
+    #hero {
+      width: 100%;
+      min-height: 300px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #4a90d9 0%, #357abd 100%);
+      transition: background 0.3s ease;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+      margin-bottom: 40px;
+    }
+
+    #hero h1 {
+      font-size: 3rem;
+      font-weight: 700;
+      text-align: center;
+      padding: 40px;
+      color: #ffffff;
+      transition: color 0.3s ease;
+      letter-spacing: -1px;
+    }
+
+    .picker-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .picker-container h2 {
+      font-size: 1.2rem;
+      color: #333;
+      font-weight: 600;
+    }
+
+    #picker {
+      filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.1));
+    }
+
+    .slider-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #888;
+      margin-top: 12px;
+      margin-bottom: 2px;
+      width: 100%;
+      text-align: left;
+    }
+
+    .color-info {
+      text-align: center;
+      margin-top: 20px;
+    }
+
+    .color-info p {
+      font-size: 0.95rem;
+      color: #666;
+      margin: 8px 0;
+    }
+
+    .color-value {
+      font-family: 'Monaco', 'Courier New', monospace;
+      font-weight: 600;
+      color: #333;
+      background-color: #f0f0f0;
+      padding: 8px 12px;
+      border-radius: 6px;
+      display: inline-block;
+    }
+  </style>
+</head>
+<body>
+  <section id="hero">
+    <h1>Your Hero Title</h1>
+  </section>
+
+  <div class="picker-container">
+    <h2>Pick a Color</h2>
+    <div id="picker"></div>
+    <div class="color-info">
+      <p>Current Color:</p>
+      <span class="color-value" id="colorValue">#4a90d9</span>
+    </div>
+  </div>
+
+  <script>
+    // Initialize the color picker
+    const colorPicker = new iro.ColorPicker('#picker', {
+      width: 280,
+      color: '#4a90d9',
+      layout: [
+        {
+          component: iro.ui.Wheel,
+        },
+        {
+          component: iro.ui.Slider,
+          options: {
+            sliderType: 'saturation'
+          }
+        },
+        {
+          component: iro.ui.Slider,
+          options: {
+            sliderType: 'value'
+          }
+        }
+      ]
+    });
+
+    /**
+     * Calculate WCAG relative luminance of a color
+     * @param {number} r, g, b - RGB values (0-255)
+     * @returns {number} - Relative luminance (0-1)
+     */
+    function getLuminance(r, g, b) {
+      const [rs, gs, bs] = [r, g, b].map(val => {
+        val = val / 255;
+        return val <= 0.03928 ? val / 12.92 : Math.pow((val + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * rs + 0.7152 * gs + 0.0722 * bs;
+    }
+
+    /**
+     * Calculate WCAG contrast ratio between two colors
+     * @param {number} l1, l2 - Relative luminance values
+     * @returns {number} - Contrast ratio (1-21)
+     */
+    function getContrastRatio(l1, l2) {
+      const lighter = Math.max(l1, l2);
+      const darker = Math.min(l1, l2);
+      return (lighter + 0.05) / (darker + 0.05);
+    }
+
+    /**
+     * Detect contrast and return text color ensuring 4.5:1 WCAG AA compliance
+     * @param {string} hexColor - Color in hex format (e.g., '#ff0000')
+     * @returns {string} - Hex color that meets minimum 4.5:1 contrast ratio
+     */
+    function getContrastColor(hexColor) {
+      // Remove the # if present
+      const hex = hexColor.replace('#', '');
+      
+      // Parse hex to RGB
+      const r = parseInt(hex.substring(0, 2), 16);
+      const g = parseInt(hex.substring(2, 4), 16);
+      const b = parseInt(hex.substring(4, 6), 16);
+      
+      // Calculate background luminance
+      const bgLuminance = getLuminance(r, g, b);
+      
+      // Test candidate colors
+      const whiteL = getLuminance(255, 255, 255);
+      const darkL = getLuminance(51, 51, 51); // #333333
+      
+      const whiteContrast = getContrastRatio(whiteL, bgLuminance);
+      const darkContrast = getContrastRatio(darkL, bgLuminance);
+      
+      // Return color with best contrast if it meets 4.5:1 minimum
+      if (darkContrast >= whiteContrast) {
+        return darkContrast >= 4.5 ? '#333333' : '#ffffff';
+      } else {
+        return whiteContrast >= 4.5 ? '#ffffff' : '#333333';
+      }
+    }
+
+    // Get references to DOM elements
+    const heroSection = document.getElementById('hero');
+    const heroTitle = document.querySelector('#hero h1');
+    const colorValueDisplay = document.getElementById('colorValue');
+
+    // Listen to color changes
+    colorPicker.on('color:change', function(color) {
+      // Update hero banner background color
+      heroSection.style.background = color.hexString;
+      
+      // Get appropriate text color based on contrast
+      const textColor = getContrastColor(color.hexString);
+      
+      // Apply text color to title
+      heroTitle.style.color = textColor;
+      
+      // Update the color value display
+      colorValueDisplay.textContent = color.hexString.toUpperCase();
+    });
+
+    // Inject labels above the saturation and brightness sliders.
+    // iro.js wraps all components in a single inner div — we must query into that.
+    colorPicker.on('mount', function() {
+      const pickerRoot = document.querySelector('#picker > div');
+      if (!pickerRoot) return;
+      const components = Array.from(pickerRoot.children);
+      // components[0] = wheel, components[1] = saturation slider, components[2] = brightness slider
+      const labelMap = { 1: 'Saturation', 2: 'Brightness' };
+      Object.entries(labelMap).forEach(function([idx, text]) {
+        const comp = components[idx];
+        if (comp) {
+          const label = document.createElement('div');
+          label.className = 'slider-label';
+          label.textContent = text;
+          pickerRoot.insertBefore(label, comp);
+        }
+      });
+    });
+
+    // Set initial state on page load
+    const initialHex = colorPicker.color.hexString;
+    heroSection.style.background = initialHex;
+    heroTitle.style.color = getContrastColor(initialHex);
+    colorValueDisplay.textContent = initialHex.toUpperCase();
+  </script>
+</body>
+</html>
